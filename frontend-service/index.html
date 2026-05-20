@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KVKK Log Isleme Paneli</title>
+  <style>
+    :root { color-scheme: light; --ink:#17202a; --muted:#667085; --line:#d9dee7; --bg:#f6f7f9; --panel:#fff; --brand:#0f766e; --danger:#b42318; --warn:#b54708; --ok:#067647; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Arial, Helvetica, sans-serif; background: var(--bg); color: var(--ink); }
+    header { background: #101828; color: white; padding: 18px 28px; display:flex; align-items:center; justify-content:space-between; gap:16px; }
+    header h1 { margin: 0; font-size: 20px; letter-spacing: 0; }
+    header span { color: #cbd5e1; font-size: 13px; }
+    nav { display:flex; gap:8px; padding: 12px 28px; border-bottom:1px solid var(--line); background:#fff; flex-wrap:wrap; }
+    button, select, input { border:1px solid var(--line); background:#fff; color:var(--ink); min-height:36px; border-radius:6px; padding:0 12px; }
+    button, select { cursor:pointer; }
+    input { width:120px; }
+    button.active { background:var(--brand); color:#fff; border-color:var(--brand); }
+    main { padding: 22px 28px 40px; }
+    section { display:none; }
+    section.active { display:block; }
+    .grid { display:grid; grid-template-columns: repeat(4, minmax(150px, 1fr)); gap:14px; }
+    .metric, .toolbar, .table-wrap, .output { background:var(--panel); border:1px solid var(--line); border-radius:8px; }
+    .metric { padding:16px; }
+    .metric strong { display:block; font-size:26px; margin-bottom:6px; }
+    .metric small { color:var(--muted); }
+    .toolbar { padding:12px; margin:16px 0; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th, td { padding:10px 12px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+    th { background:#f1f3f6; font-weight:700; }
+    .table-wrap { overflow:auto; }
+    .pill { display:inline-block; border-radius:999px; padding:3px 8px; font-size:12px; font-weight:700; }
+    .FINANCE { background:#e6f4f1; color:#0f766e; }
+    .SECURITY, .ERROR { background:#fee4e2; color:var(--danger); }
+    .WARNING { background:#fef0c7; color:var(--warn); }
+    .INFO { background:#e7f5ec; color:var(--ok); }
+    pre.output { min-height:280px; max-height:560px; overflow:auto; padding:14px; white-space:pre-wrap; }
+    .html-output table { background:#fff; }
+    @media (max-width: 850px) { .grid { grid-template-columns: repeat(2, minmax(140px, 1fr)); } header { align-items:flex-start; flex-direction:column; } }
+    @media (max-width: 520px) { main, nav, header { padding-left:14px; padding-right:14px; } .grid { grid-template-columns:1fr; } th, td { padding:8px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Docker Tabanli KVKK Log Isleme Paneli</h1>
+  </header>
+  <nav id="tabs">
+    <button class="active" data-page="dashboard">Dashboard</button>
+    <button data-page="raw">Raw Logs</button>
+    <button data-page="processed">İşlenmiş Loglar</button>
+    <button data-page="format">Format Output</button>
+    <button data-page="performance">Performance</button>
+  </nav>
+  <main>
+    <section id="dashboard" class="active">
+      <div class="grid">
+        <div class="metric"><strong id="totalLogs">0</strong><small>Toplam log sayisi</small></div>
+        <div class="metric"><strong id="processedLogs">0</strong><small>Islenen log sayisi</small></div>
+        <div class="metric"><strong id="filteredLogs">0</strong><small>Filtrelenen log sayisi</small></div>
+        <div class="metric"><strong id="riskyLogs">0</strong><small>Riskli log sayisi</small></div>
+      </div>
+    </section>
+    <section id="raw">
+      <div class="toolbar">
+        <label>Üretilecek log sayısı</label>
+        <input id="produceCount" type="number" min="1" max="5000" value="1">
+        <button onclick="produceLogs()">Log Üret</button>
+        <button onclick="clearLogs()">Tüm Logları Sil</button>
+        <span id="produceStatus"></span>
+      </div>
+      <div class="toolbar"><button onclick="loadRaw()">Yenile</button></div>
+      <div class="table-wrap"><table><thead><tr><th>TC</th><th>E-posta</th><th>IP</th><th>Event</th><th>Tutar</th><th>Kanal</th><th>Zaman</th><th>Level</th></tr></thead><tbody id="rawBody"></tbody></table></div>
+    </section>
+    <section id="processed">
+      <div class="toolbar">
+        <label>Kategori</label>
+        <select id="categoryFilter" onchange="loadProcessed()">
+          <option value="">Tüm kategoriler</option><option>INFO</option><option>WARNING</option><option>SECURITY</option><option>ERROR</option><option>FINANCE</option>
+        </select>
+        <button onclick="loadProcessed()">Yenile</button>
+      </div>
+      <div class="table-wrap"><table><thead><tr><th>Anonim Kullanıcı</th><th>Maskeli TC</th><th>Maskeli E-posta</th><th>Maskeli IP</th><th>İşlem Tipi</th><th>Kategori</th><th>Risk</th><th>Anahtar Kelime</th><th>İşlenme Zamanı</th></tr></thead><tbody id="processedBody"></tbody></table></div>
+    </section>
+    <section id="format">
+      <div class="toolbar">
+        <label>Format</label>
+        <select id="formatType"><option value="json">JSON</option><option value="csv">CSV</option><option value="html">HTML</option></select>
+        <label>Kategori</label>
+        <select id="formatCategory"><option value="">Tum kategoriler</option><option>INFO</option><option>WARNING</option><option>SECURITY</option><option>ERROR</option><option>FINANCE</option></select>
+        <button onclick="loadFormat()">Goster</button>
+      </div>
+      <pre id="formatOutput" class="output"></pre>
+      <div id="htmlOutput" class="table-wrap html-output" style="display:none"></div>
+    </section>
+    <section id="performance">
+      <div class="toolbar">
+        <button id="performanceButton" onclick="runPerformanceTest()">50.000 Log Testini Çalıştır</button>
+        <span id="performanceStatus"></span>
+      </div>
+      <div class="table-wrap"><table><thead><tr><th>Mod</th><th>Log sayisi</th><th>Sure (ms)</th><th>Sure (sn)</th></tr></thead><tbody id="performanceBody"></tbody></table></div>
+    </section>
+  </main>
+  <script>
+    const PROCESSOR_ENDPOINTS = location.protocol === 'file:'
+      ? ['http://localhost:8080/api']
+      : ['/processor-api', 'http://localhost:8080/api'];
+    const PRODUCER_ENDPOINTS = location.protocol === 'file:'
+      ? ['http://localhost:8081/api']
+      : ['/producer-api', 'http://localhost:8081/api'];
+    const qs = (id) => document.getElementById(id);
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const short = (v) => v && v.length > 14 ? v.slice(0, 14) + '...' : (v ?? '');
+
+    document.querySelectorAll('#tabs button').forEach(btn => btn.addEventListener('click', () => {
+      document.querySelectorAll('#tabs button').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('section').forEach(s => s.classList.remove('active'));
+      btn.classList.add('active');
+      qs(btn.dataset.page).classList.add('active');
+      if (btn.dataset.page === 'raw') loadRaw();
+      if (btn.dataset.page === 'processed') loadProcessed();
+      if (btn.dataset.page === 'performance') runPerformanceTest();
+      if (btn.dataset.page === 'format') loadFormat();
+    }));
+
+    async function fetchFromAny(baseUrls, path, options = {}) {
+      let lastError;
+      for (const baseUrl of baseUrls) {
+        try {
+          const response = await fetch(baseUrl + path, options);
+          if (!response.ok) throw new Error('API hatasi: ' + response.status);
+          return response;
+        } catch (error) {
+          lastError = error;
+        }
+      }
+      throw lastError;
+    }
+
+    async function fetchJson(path) {
+      const response = await fetchFromAny(PROCESSOR_ENDPOINTS, path);
+      return response.json();
+    }
+
+    async function loadStats() {
+      try {
+        const s = await fetchJson('/stats');
+        qs('totalLogs').textContent = s.totalLogs;
+        qs('processedLogs').textContent = s.processedLogs;
+        qs('filteredLogs').textContent = s.filteredLogs;
+        qs('riskyLogs').textContent = s.riskyLogs;
+      } catch (e) {
+        console.warn('Processor servisine ulasilamiyor', e);
+      }
+    }
+
+    async function loadRaw() {
+      const rows = await fetchJson('/logs/raw');
+      qs('rawBody').innerHTML = rows.map(r => `<tr><td>${esc(r.tc)}</td><td>${esc(r.email)}</td><td>${esc(r.ip)}</td><td>${esc(r.eventType)}</td><td>${esc(r.amount)}</td><td>${esc(r.channel)}</td><td>${esc(r.timestamp)}</td><td>${esc(r.level)}</td></tr>`).join('');
+    }
+
+    async function loadProcessed() {
+      const category = qs('categoryFilter').value;
+      const rows = await fetchJson('/logs/processed' + (category ? '?category=' + encodeURIComponent(category) : ''));
+      qs('processedBody').innerHTML = rows.map(r => `<tr><td>${esc(short(r.anonUserId))}</td><td>${esc(r.maskedTc)}</td><td>${esc(r.maskedEmail)}</td><td>${esc(r.maskedIp)}</td><td>${esc(r.eventType)}</td><td><span class="pill ${esc(r.category)}">${esc(r.category)}</span></td><td>${esc(r.riskLevel)}</td><td>${esc(r.keyword)}</td><td>${esc(r.processedAt)}</td></tr>`).join('');
+    }
+
+    async function produceLogs() {
+      const count = Math.min(Number(qs('produceCount').value || 0), 5000);
+      if (!Number.isInteger(count) || count < 1) {
+        qs('produceStatus').textContent = 'Lütfen 1 ile 5000 arasında log sayısı girin.';
+        return;
+      }
+      qs('produceStatus').textContent = count + ' log üretiliyor...';
+      try {
+        const response = await fetchFromAny(PRODUCER_ENDPOINTS, '/produce?count=' + encodeURIComponent(count), { method: 'POST' });
+        const result = await response.json();
+        qs('produceStatus').textContent = `${result.sentCount} log producer-service tarafından üretildi.`;
+        await loadStats();
+        await loadRaw();
+      } catch (e) {
+        qs('produceStatus').textContent = 'Producer servisine ulaşılamıyor. docker compose up --build ile servisleri yeniden başlatın.';
+      }
+    }
+
+    async function clearLogs() {
+      qs('produceStatus').textContent = 'Loglar siliniyor...';
+      try {
+        await fetchFromAny(PROCESSOR_ENDPOINTS, '/logs', { method: 'DELETE' });
+        qs('rawBody').innerHTML = '';
+        qs('processedBody').innerHTML = '';
+        await loadStats();
+        qs('produceStatus').textContent = 'Tüm loglar silindi.';
+      } catch (e) {
+        qs('produceStatus').textContent = 'Loglar silinemedi.';
+      }
+    }
+
+    async function loadFormat() {
+      const type = qs('formatType').value;
+      const category = qs('formatCategory').value;
+      const response = await fetchFromAny(PROCESSOR_ENDPOINTS, '/format?type=' + encodeURIComponent(type) + (category ? '&category=' + encodeURIComponent(category) : ''));
+      const text = await response.text();
+      qs('htmlOutput').style.display = type === 'html' ? 'block' : 'none';
+      qs('formatOutput').style.display = type === 'html' ? 'none' : 'block';
+      if (type === 'html') qs('htmlOutput').innerHTML = text;
+      else qs('formatOutput').textContent = text;
+    }
+
+    async function runPerformanceTest() {
+      const button = qs('performanceButton');
+      button.disabled = true;
+      qs('performanceStatus').textContent = '50.000 log testi çalışıyor...';
+      try {
+        const rows = await fetchJson('/performance?run=' + Date.now());
+        qs('performanceBody').innerHTML = rows.map(r => `<tr><td>${esc(r.mode)}</td><td>${esc(r.logCount)}</td><td>${esc(r.durationMs)}</td><td>${esc(r.durationSeconds.toFixed(3))}</td></tr>`).join('');
+        qs('performanceStatus').textContent = 'Son test: ' + new Date().toLocaleTimeString('tr-TR');
+      } catch (e) {
+        qs('performanceStatus').textContent = 'Performans testi çalıştırılamadı.';
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    loadStats();
+    setInterval(loadStats, 3000);
+  </script>
+</body>
+</html>

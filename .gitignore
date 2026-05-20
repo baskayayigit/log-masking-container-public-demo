@@ -1,0 +1,16 @@
+# Build outputs
+target/
+*.class
+
+# IDE and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Runtime/log artifacts
+*.log
+report_render/
+
+# Large local recordings
+*.mp4
